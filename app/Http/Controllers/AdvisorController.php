@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Services\DropDeadlineService;
 use App\Services\MessagingService;
+use App\Support\EnglishCatalog;
 use App\Twin\TwinService;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -31,7 +32,12 @@ class AdvisorController extends Controller
     public function __construct(
         private readonly TwinService $twin,
         private readonly MessagingService $messages,
-    ) {
+    ) {}
+
+    /** Conversations with the advisor's own students, newest first. */
+    public function conversations(Request $request): JsonResponse
+    {
+        return response()->json(['data' => $this->messages->conversationsForAdvisor($request->user())]);
     }
 
     public function overview(Request $request): JsonResponse
@@ -100,7 +106,18 @@ class AdvisorController extends Controller
 
         if ($term = trim((string) ($data['q'] ?? ''))) {
             $like = str_replace(['%', '_'], ['\%', '\_'], $term);
-            $query->where(fn (Builder $q) => $q->where('u.full_name', 'like', "%{$like}%")->orWhere('u.email', 'like', "{$like}%"));
+            // Names are stored in Arabic; a name typed in English also finds its Arabic spelling.
+            $words = EnglishCatalog::arabicNameWords($term);
+            $query->where(function (Builder $q) use ($like, $words) {
+                $q->where('u.full_name', 'like', "%{$like}%")->orWhere('u.email', 'like', "{$like}%");
+                if ($words !== []) {
+                    $q->orWhere(function (Builder $all) use ($words) {
+                        foreach ($words as $options) {
+                            $all->where(fn (Builder $any) => collect($options)->each(fn (string $ar) => $any->orWhere('u.full_name', 'like', "%{$ar}%")));
+                        }
+                    });
+                }
+            });
         }
 
         // Students with unseen alerts first, then highest risk, then furthest behind plan.

@@ -4,6 +4,7 @@ use App\Models\StudentAcademicRecord;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
 
 uses(RefreshDatabase::class);
@@ -139,7 +140,7 @@ it('keeps students and advisors on their own sign-in pages', function () {
 
     $this->postJson('/api/v1/me/login', ['email' => $advisor->email, 'password' => 'password', 'portal' => 'advisor'])
         ->assertOk()->assertJsonPath('data.user.role', 'advisor');
-    expect(\Laravel\Sanctum\PersonalAccessToken::count())->toBe(1);
+    expect(PersonalAccessToken::count())->toBe(1);
 });
 
 it('hands out a demo advisor only in demo mode, preferring one with alerts', function () {
@@ -298,7 +299,7 @@ it('offers an on-track demo student as well', function () {
     $this->getJson('/api/v1/demo-student?persona=on_track')->assertOk()->assertJsonPath('data.email', $student->email);
 });
 
-it('hands out a random demo student, only from the demo advisor', function () {
+it('in development hands out a random demo student, only from the busiest advisor', function () {
     ['courses' => $c, 'semester' => $now] = twinWorld();
     $advisor = advisor();
     $elsewhere = advisor();
@@ -313,7 +314,9 @@ it('hands out a random demo student, only from the demo advisor', function () {
     $outsider = $students->last();
     $outsider->forceFill(['advisor_id' => $elsewhere->id])->save();
     $this->artisan('twin:build')->assertSuccessful();
-    config(['academic.demo.enabled' => true, 'academic.demo.advisor_email' => $advisor->email]);
+    // Nothing pinned: the demo advisor is the one with the most open alerts.
+    DB::table('advisor_alerts')->insert(['advisor_id' => $advisor->id, 'student_id' => $outsider->id, 'type' => 'costly_drop', 'created_at' => now(), 'updated_at' => now()]);
+    config(['academic.demo.enabled' => true]);
 
     $seen = collect(range(1, 15))->map(fn () => $this->getJson('/api/v1/demo-student')->assertOk()->json('data.email'))->unique();
 

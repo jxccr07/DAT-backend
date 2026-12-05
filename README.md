@@ -89,9 +89,11 @@ The public demo lets visitors try the portal in one click without real accounts.
 | Setting / command | Purpose |
 |---|---|
 | `DEMO_MODE=true` | Enables the one-click demo student and demo advisor sign-ins |
-| `DEMO_ADVISOR_EMAIL` | Pins the advisor whose students the demo uses |
+| `DEMO_ADVISOR_EMAIL` | The demo advisor |
+| `DEMO_STUDENT_EMAIL` / `DEMO_ON_TRACK_EMAIL` | The two demo students (behind the plan / on track), both advised by the demo advisor |
 | `DEMO_PASSWORD` | The demo accounts' password (16+ random characters) |
-| `php artisan demo:secure-accounts` | Locks every account except the demo advisor and their students |
+| `php artisan demo:secure-accounts` | Locks every account except the three demo accounts, then runs `demo:prepare`. In production the demo buttons stay off until it has run |
+| `php artisan demo:prepare` | Gives the demo students at least the minimum load this term and snapshots it for `demo:tidy` |
 | `php artisan demo:tidy` | Runs every minute: removes what visitors wrote after 10 minutes and restores the demo students' registrations |
 | `php artisan advising:demo-scenario` | Prepares a demo advisor with real decision alerts |
 

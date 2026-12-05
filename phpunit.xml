@@ -32,5 +32,10 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Tests set the demo up themselves: never inherit a developer's pinned demo accounts. -->
+        <env name="DEMO_MODE" value="false" force="true"/>
+        <env name="DEMO_ADVISOR_EMAIL" value="" force="true"/>
+        <env name="DEMO_STUDENT_EMAIL" value="" force="true"/>
+        <env name="DEMO_ON_TRACK_EMAIL" value="" force="true"/>
     </php>
 </phpunit>

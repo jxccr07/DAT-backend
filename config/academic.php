@@ -27,6 +27,10 @@ return [
         // Production: the one advisor whose students the demo buttons use. Only these
         // accounts keep a usable password after `php artisan demo:secure-accounts`.
         'advisor_email' => env('DEMO_ADVISOR_EMAIL'),
+        // The two demo students the buttons always hand out (both advised by the demo advisor):
+        // one behind the plan (the full drop → alert loop) and one on track.
+        'student_email' => env('DEMO_STUDENT_EMAIL'),
+        'on_track_email' => env('DEMO_ON_TRACK_EMAIL'),
     ],
 
 ];

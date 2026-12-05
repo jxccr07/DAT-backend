@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * The demo pool's current-term registrations as they were when the demo was prepared, so
+ * The demo students' current-term registrations as they were when the demo was prepared, so
  * demo:tidy can put back what visitors added or dropped. Kept in files next to the demo
  * baseline (no schema change): one snapshot, plus one small "last change" file per student
  * that the registration service writes on every add/drop while the public demo is on.
@@ -30,11 +30,11 @@ class DemoRegistrations
     public static function snapshot(int $advisorId): void
     {
         $semester = app(CourseRegistrationService::class)->activeSemester();
-        $students = DB::table('users')->where('advisor_id', $advisorId)->where('role', User::ROLE_STUDENT)
-            ->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $students = DemoAccounts::studentIds();
+        sort($students);
 
         $rows = $semester ? DB::table('student_academic_records')->where('semester_id', $semester->id)
-            ->whereIn('student_id', DB::table('users')->where('advisor_id', $advisorId)->where('role', User::ROLE_STUDENT)->select('id'))
+            ->whereIn('student_id', $students)
             ->orderBy('student_id')->orderBy('course_id')
             ->get(['student_id', 'course_id', 'status', 'grade'])
             ->map(fn ($r) => ['student_id' => (int) $r->student_id, 'course_id' => (int) $r->course_id, 'status' => $r->status, 'grade' => $r->grade])
@@ -52,7 +52,7 @@ class DemoRegistrations
     /** Note that a demo-pool student changed their registration (called before the change is made). */
     public static function touch(User $student): void
     {
-        if (! self::active() || ! $student->advisor_id || (int) $student->advisor_id !== DemoAccounts::advisorId()) {
+        if (! self::active() || ! in_array((int) $student->id, DemoAccounts::studentIds(), true)) {
             return;
         }
         Storage::disk('local')->put(self::TOUCH_DIR.'/'.$student->id, now()->toDateTimeString());
@@ -89,8 +89,7 @@ class DemoRegistrations
 
         $wanted = collect($snapshot['rows'])->groupBy('student_id');
         // Only students who were in the pool when the snapshot was taken and still are.
-        $students = DB::table('users')->where('advisor_id', $advisorId)->where('role', User::ROLE_STUDENT)
-            ->whereIn('id', $snapshot['students'])->pluck('id')->map(fn ($id) => (int) $id);
+        $students = collect(DemoAccounts::studentIds())->intersect($snapshot['students'])->values();
 
         $current = DB::table('student_academic_records')->where('semester_id', $semester->id)
             ->whereIn('student_id', $students)->get(['student_id', 'course_id', 'status', 'grade', 'updated_at'])

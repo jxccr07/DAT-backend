@@ -67,6 +67,7 @@ Route::prefix('v1')->as('api.v1.')->group(function () {
             Route::post('/students/{student}/messages', 'sendMessage')->where('student', '[0-9]{1,18}')->middleware('throttle:30,1')->name('messages.store');
             Route::post('/alerts/{alert}/seen', 'markAlertSeen')->where('alert', '[0-9]{1,18}')->name('alerts.seen');
             Route::get('/before-deadline', 'beforeDeadline')->name('before-deadline');
+            Route::get('/messages', 'conversations')->name('messages.index');
         });
     });
 });

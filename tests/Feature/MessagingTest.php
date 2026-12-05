@@ -29,7 +29,7 @@ it('delivers an advisor message to the student, who sees it as unread, reads it 
 
     Sanctum::actingAs($student);
     $this->getJson('/api/v1/me')->assertJsonPath('data.unread_messages', 1);
-    $this->getJson('/api/v1/me/messages')->assertOk()
+    $this->getJson('/api/v1/me/messages', ['Accept-Language' => 'ar'])->assertOk()
         ->assertJsonPath('data.advisor.full_name', 'د. محمد القحطاني')
         ->assertJsonPath('data.advisor.email', $advisor->email)
         ->assertJsonPath('data.messages.0.sender', 'advisor')
@@ -80,4 +80,48 @@ it('keeps conversations private to the student and their own advisor', function 
     Sanctum::actingAs($advisor);
     $this->getJson('/api/v1/me/messages')->assertForbidden(); // advisors use their own endpoints
     $this->postJson("/api/v1/me/advisor/students/{$student->id}/messages", ['body' => ''])->assertUnprocessable();
+});
+
+it('lists the advisor\'s conversations, newest first, with unread replies and only their own students', function () {
+    [$student, $advisor] = messagingWorld();
+    $other = User::factory()->create(['role' => User::ROLE_STUDENT, 'advisor_id' => $advisor->id, 'full_name' => 'طالب صامت']);
+    $stranger = User::factory()->create(['role' => User::ROLE_ADVISOR]);
+    $theirs = User::factory()->create(['role' => User::ROLE_STUDENT, 'advisor_id' => $stranger->id]);
+    DB::table('advisor_messages')->insert(['advisor_id' => $stranger->id, 'student_id' => $theirs->id, 'sender' => 'student', 'body' => 'not yours', 'created_at' => now(), 'updated_at' => now()]);
+
+    Sanctum::actingAs($advisor);
+    $this->getJson('/api/v1/me/advisor/messages')->assertOk()->assertJsonPath('data', []);
+
+    $this->postJson("/api/v1/me/advisor/students/{$student->id}/messages", ['body' => 'Hello'])->assertCreated();
+    Sanctum::actingAs($student);
+    $this->postJson('/api/v1/me/messages', ['body' => 'Thanks, Thursday?'])->assertCreated();
+
+    Sanctum::actingAs($advisor);
+    $inbox = $this->getJson('/api/v1/me/advisor/messages')->assertOk()->json('data');
+    expect($inbox)->toHaveCount(1)
+        ->and($inbox[0]['id'])->toBe($student->id)
+        ->and($inbox[0]['last']['sender'])->toBe('student')
+        ->and($inbox[0]['last']['body'])->toBe('Thanks, Thursday?')
+        ->and($inbox[0]['unread'])->toBe(1)
+        ->and($inbox[0]['last']['read_at'])->toBeNull()
+        ->and(collect($inbox)->pluck('id'))->not->toContain($other->id, $theirs->id);
+
+    // Reading the student's file marks the reply read.
+    $this->getJson("/api/v1/me/advisor/students/{$student->id}")->assertOk();
+    $this->getJson('/api/v1/me/advisor/messages')->assertJsonPath('data.0.unread', 0);
+    expect($this->getJson('/api/v1/me/advisor/messages')->json('data.0.last.read_at'))->not->toBeNull();
+
+    // The advisor writes last: the row shows it, unread until the student opens their messages.
+    $this->postJson("/api/v1/me/advisor/students/{$student->id}/messages", ['body' => 'See you then'])->assertCreated();
+    $this->getJson('/api/v1/me/advisor/messages')->assertJsonPath('data.0.last.sender', 'advisor')->assertJsonPath('data.0.last.read_at', null);
+    Sanctum::actingAs($student);
+    $this->getJson('/api/v1/me/messages')->assertOk();
+    Sanctum::actingAs($advisor);
+    expect($this->getJson('/api/v1/me/advisor/messages')->json('data.0.last.read_at'))->not->toBeNull();
+});
+
+it('keeps the advisor inbox closed to students', function () {
+    [$student] = messagingWorld();
+    Sanctum::actingAs($student);
+    $this->getJson('/api/v1/me/advisor/messages')->assertForbidden();
 });

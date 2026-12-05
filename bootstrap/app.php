@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureRole;
+use App\Http\Middleware\EnglishCatalogNames;
 use App\Http\Middleware\SetLocaleFromHeader;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -15,7 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->api(prepend: [SetLocaleFromHeader::class]);
+        $middleware->api(prepend: [SetLocaleFromHeader::class, EnglishCatalogNames::class]);
         $middleware->alias(['role' => EnsureRole::class]);
 
         // The Next.js server sits in front of the API and forwards the real client IP.

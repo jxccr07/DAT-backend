@@ -99,4 +99,33 @@ class MessagingService
             ->map(fn ($r) => ['id' => (int) $r->id, 'full_name' => $r->full_name, 'count' => (int) $r->count, 'last_at' => $r->last_at])
             ->all();
     }
+
+    /**
+     * The advisor's inbox: one row per current student they have exchanged messages with,
+     * newest conversation first, with the last message and how many replies are unread.
+     */
+    public function conversationsForAdvisor(User $advisor, int $limit = 50): array
+    {
+        $latest = DB::table('advisor_messages')->where('advisor_id', $advisor->id)
+            ->groupBy('student_id')->selectRaw('student_id, MAX(id) as last_id');
+
+        $unread = DB::table('advisor_messages')->where('advisor_id', $advisor->id)
+            ->where('sender', self::SENDER_STUDENT)->whereNull('read_at')
+            ->groupBy('student_id')->selectRaw('student_id, COUNT(*) as unread');
+
+        return DB::table('users as u')
+            ->joinSub($latest, 'l', 'l.student_id', '=', 'u.id')
+            ->join('advisor_messages as m', 'm.id', '=', 'l.last_id')
+            ->leftJoinSub($unread, 'r', 'r.student_id', '=', 'u.id')
+            ->where('u.advisor_id', $advisor->id)
+            ->orderByDesc('m.created_at')->orderByDesc('m.id')->limit($limit)
+            ->get(['u.id', 'u.full_name', 'm.sender', 'm.body', 'm.created_at', 'm.read_at', 'r.unread'])
+            ->map(fn ($r) => [
+                'id' => (int) $r->id,
+                'full_name' => $r->full_name,
+                'last' => ['sender' => $r->sender, 'body' => mb_strimwidth($r->body, 0, 140, '…'), 'created_at' => $r->created_at, 'read_at' => $r->read_at],
+                'unread' => (int) ($r->unread ?? 0),
+            ])
+            ->all();
+    }
 }

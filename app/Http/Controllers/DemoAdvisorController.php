@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Support\DemoAccounts;
 use App\Models\User;
+use App\Support\DemoAccounts;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -15,7 +15,7 @@ class DemoAdvisorController extends Controller
 {
     public function __invoke(): JsonResponse
     {
-        abort_unless(config('academic.demo.enabled'), 404);
+        abort_unless(DemoAccounts::available(), 404);
 
         // The pinned demo advisor (production) or the one with the most open alerts; else any advisor,
         // but never a random one once an advisor is pinned: every other account is locked then.
